@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Quantum Forge — Idle Incremental</title>
+  <!-- Uncomment the portal SDK you are targeting before submission: -->
+  <!-- CrazyGames SDK v3: <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script> -->
+  <!-- Poki SDK: <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script> -->
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #090d16;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #canvas-container {
+      flex: 1.2;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid #1e293b;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+    #hud {
+      position: absolute;
+      top: 24px;
+      text-align: center;
+      pointer-events: none;
+    }
+    #energy-display {
+      font-size: 2.6rem;
+      font-weight: 800;
+      color: #00f5d4;
+      text-shadow: 0 0 18px rgba(0, 245, 212, 0.45);
+    }
+    #eps-display {
+      font-size: 1rem;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+    #boost-badge {
+      display: none;
+      margin-top: 8px;
+      padding: 4px 12px;
+      background: rgba(250, 204, 21, 0.15);
+      border: 1px solid #facc15;
+      color: #facc15;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    #sidebar {
+      flex: 1;
+      max-width: 440px;
+      background: #0f172a;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 12px;
+    }
+    h1 { font-size: 1.25rem; letter-spacing: 0.5px; color: #f8fafc; }
+    .ad-btn {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #090d16;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: transform 0.1s, filter 0.15s;
+    }
+    .ad-btn:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    .ad-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .upgrade-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: border-color 0.15s, background 0.15s;
+      cursor: pointer;
+    }
+    .upgrade-card:hover:not(.locked) {
+      border-color: #00f5d4;
+      background: #243247;
+    }
+    .upgrade-card.locked {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    .upg-info h3 { font-size: 1rem; color: #f1f5f9; }
+    .upg-info p { font-size: 0.82rem; color: #94a3b8; margin-top: 3px; }
+    .upg-right { text-align: right; }
+    .upg-cost { font-weight: 700; color: #00f5d4; font-size: 0.95rem; }
+    .upg-lvl { font-size: 0.78rem; color: #64748b; margin-top: 2px; }
+    .prestige-box {
+      margin-top: auto;
+      background: #161e31;
+      border: 1px dashed #475569;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .prestige-btn {
+      margin-top: 8px;
+      width: 100%;
+      padding: 10px;
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .prestige-btn:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+    #ad-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      z-index: 999;
+      gap: 12px;
+    }
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      #canvas-container { flex: 1; border-right: none; border-bottom: 1px solid #1e293b; }
+      #sidebar { flex: 1.2; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container">
+    <div id="hud">
+      <div id="energy-display">0</div>
+      <div id="eps-display">0.0 / sec</div>
+      <div id="boost-badge">⚡ 2X SURGE ACTIVE: <span id="boost-timer">60</span>s</div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+  </div>
+
+  <div id="sidebar">
+    <div class="header-row">
+      <h1>QUANTUM FORGE</h1>
+      <span id="shards-display" style="font-size:0.85rem;color:#a5b4fc;">Shards: 0 (+0%)</span>
+    </div>
+
+    <!-- Rewarded Ad Monetization Trigger -->
+    <button id="reward-ad-btn" class="ad-btn">
+      <span>▶ Watch Ad: 2x Output Surge</span>
+      <span>60s</span>
+    </button>
+
+    <div id="upgrades-list"></div>
+
+    <div class="prestige-box">
+      <div style="font-size:0.85rem;color:#cbd5e1;">
+        Quantum Reset (Req: 100,000 Energy)
+      </div>
+      <div id="prestige-gain" style="font-size:0.8rem;color:#818cf8;margin-top:2px;">
+        Reset now for +0 Dark Shards (+10% each)
+      </div>
+      <button id="prestige-btn" class="prestige-btn" disabled>Ascend & Reset</button>
+    </div>
+  </div>
+
+  <!-- Local Fallback Overlay when testing outside CrazyGames/Poki -->
+  <div id="ad-overlay">
+    <h2 style="color:#facc15;">Playing Rewarded Ad...</h2>
+    <p id="ad-countdown" style="color:#cbd5e1;">Reward grants in 3s</p>
+  </div>
+
+<script>
+/**
+ * 1. PORTAL MONETIZATION ADAPTER (CrazyGames v3 / Poki / Local Fallback)
+ */
+const PortalSDK = {
+  isMuted: false,
+  async init() {
+    try {
+      if (window.CrazyGames && window.CrazyGames.SDK) {
+        await window.CrazyGames.SDK.init();
+        window.CrazyGames.SDK.game.loadingStop();
+      } else if (window.PokiSDK) {
+        await window.PokiSDK.init();
+        window.PokiSDK.gameLoadingFinished();
+      }
+    } catch (e) {
+      console.warn("SDK running in standalone mode:", e);
+    }
+  },
+  showRewardedAd(onRewardGranted) {
+    this.isMuted = true;
+    // CrazyGames v3 SDK
+    if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad) {
+      window.CrazyGames.SDK.ad.requestAd("rewarded", {
+        adStarted: () => { this.isMuted = true; },
+        adFinished: () => { this.isMuted = false; onRewardGranted(); },
+        adError: () => { this.isMuted = false; }
+      });
+      return;
+    }
+    // Poki SDK
+    if (window.PokiSDK) {
+      window.PokiSDK.rewardedBreak().then((success) => {
+        this.isMuted = false;
+        if (success) onRewardGranted();
+      });
+      return;
+    }
+    // Local Browser Test Simulation
+    const overlay = document.getElementById("ad-overlay");
+    const countdown = document.getElementById("ad-countdown");
+    overlay.style.display = "flex";
+    let sec = 3;
+    countdown.textContent = `Reward grants in ${sec}s`;
+    const timer = setInterval(() => {
+      sec--;
+      if (sec > 0) {
+        countdown.textContent = `Reward grants in ${sec}s`;
+      } else {
+        clearInterval(timer);
+        overlay.style.display = "none";
+        this.isMuted = false;
+        onRewardGranted();
+      }
+    }, 1000);
+  }
+};
+
+/**
+ * 2. IDLE ECONOMY & PROGRESSION MATH
+ */
+const UPGRADE_DEFS = [
+  { id: "click", name: "Pulse Injector", desc: "+1 Click Power", baseCost: 15, growth: 1.15, type: "click", power: 1 },
+  { id: "drone", name: "Micro Collector", desc: "+2 Energy / sec", baseCost: 50, growth: 1.14, type: "eps", power: 2 },
+  { id: "reactor", name: "Plasma Conduit", desc: "+14 Energy / sec", baseCost: 300, growth: 1.15, type: "eps", power: 14 },
+  { id: "array", name: "Dyson Relay", desc: "+95 Energy / sec", baseCost: 2200, growth: 1.16, type: "eps", power: 95 },
+  { id: "singularity", name: "Singularity Core", desc: "+650 Energy / sec", baseCost: 18000, growth: 1.17, type: "eps", power: 650 }
+];
+
+const SAVE_KEY = "quantum_forge_save";
+const SAVE_VERSION = 2;
+const MAX_OFFLINE_SECONDS = 4 * 60 * 60;
+const OFFLINE_EFFICIENCY = 0.5;
+
+let state = {
+  energy: 0,
+  totalEarned: 0,
+  shards: 0,
+  boostRemaining: 0,
+  levels: { click: 0, drone: 0, reactor: 0, array: 0, singularity: 0 },
+  lastSave: Date.now()
+};
+
+function safeNumber(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return 0;
+
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== "object") return 0;
+
+    state.energy = safeNumber(saved.energy);
+    state.totalEarned = safeNumber(saved.totalEarned);
+    state.shards = Math.floor(safeNumber(saved.shards));
+    state.boostRemaining = Math.min(60, safeNumber(saved.boostRemaining));
+    for (const upg of UPGRADE_DEFS) {
+      state.levels[upg.id] = Math.floor(safeNumber(saved.levels?.[upg.id]));
+    }
+
+    const savedAt = safeNumber(saved.lastSave, Date.now());
+    const elapsedSec = Math.min(
+      MAX_OFFLINE_SECONDS,
+      Math.max(0, (Date.now() - savedAt) / 1000)
+    );
+
+    // A temporary boost expires while the player is offline.
+    const boostedSeconds = Math.min(elapsedSec, state.boostRemaining);
+    const normalSeconds = elapsedSec - boostedSeconds;
+    const baseEps = getEnergyPerSec() / getMultiplier();
+    const shardMultiplier = 1 + state.shards * 0.10;
+    const offlineGain = baseEps * shardMultiplier *
+      (normalSeconds + boostedSeconds * 2) * OFFLINE_EFFICIENCY;
+
+    if (offlineGain > 0) {
+      state.energy += offlineGain;
+      state.totalEarned += offlineGain;
+    }
+    state.boostRemaining = Math.max(0, state.boostRemaining - elapsedSec);
+    return offlineGain;
+  } catch (error) {
+    console.warn("Save could not be loaded:", error);
+    return 0;
+  }
+}
+
+function saveGame() {
+  try {
+    state.lastSave = Date.now();
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      version: SAVE_VERSION,
+      energy: state.energy,
+      totalEarned: state.totalEarned,
+      shards: state.shards,
+      boostRemaining: state.boostRemaining,
+      levels: state.levels,
+      lastSave: state.lastSave
+    }));
+    return true;
+  } catch (error) {
+    console.warn("Save failed. Check browser storage availability:", error);
+    return false;
+  }
+}
+
+function getUpgradeCost(upg) {
+  return Math.floor(upg.baseCost * Math.pow(upg.growth, state.levels[upg.id]));
+}
+
+function getMultiplier() {
+  const shardMult = 1 + state.shards * 0.10;
+  const adMult = state.boostRemaining > 0 ? 2 : 1;
+  return shardMult * adMult;
+}
+
+function getClickPower() {
+  return (1 + state.levels.click * 1) * getMultiplier();
+}
+
+function getEnergyPerSec() {
+  let base = 0;
+  for (const u of UPGRADE_DEFS) {
+    if (u.type === "eps") base += state.levels[u.id] * u.power;
+  }
+  return base * getMultiplier();
+}
+
+function formatNum(n) {
+  if (n < 1000) return Math.floor(n).toLocaleString();
+  const units = ["K", "M", "B", "T", "Qa", "Qi"];
+  const tier = Math.floor(Math.log10(n) / 3) - 1;
+  const scale = Math.pow(10, (tier + 1) * 3);
+  return (n / scale).toFixed(2) + units[Math.min(tier, units.length - 1)];
+}
+
+/**
+ * 3. CANVAS RENDERING & VISUAL JUICE
+ */
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+let width = 0, height = 0;
+let coreScale = 1;
+let pulseAngle = 0;
+const particles = [];
+const floatingTexts = [];
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  width = rect.width;
+  height = rect.height;
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resizeCanvas);
+
+function spawnClickEffects(x, y, amount) {
+  coreScale = 1.18;
+  for (let i = 0; i < 10; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.5 + Math.random() * 4;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      color: state.boostRemaining > 0 ? "#facc15" : "#00f5d4"
+    });
+  }
+  floatingTexts.push({
+    x: x + (Math.random() - 0.5) * 30,
+    y: y - 10,
+    text: `+${formatNum(amount)}`,
+    life: 1
+  });
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const gain = getClickPower();
+  state.energy += gain;
+  state.totalEarned += gain;
+  spawnClickEffects(x, y, gain);
+  updateUI();
+});
+
+function renderCanvas(dt) {
+  ctx.clearRect(0, 0, width, height);
+  const cx = width / 2;
+  const cy = height / 2 + 20;
+  pulseAngle += dt * 2;
+  coreScale += (1 - coreScale) * Math.min(1, dt * 12);
+
+  // Orbiting collector drones
+  const totalDrones = Math.min(40, state.levels.drone + state.levels.reactor + state.levels.array);
+  for (let i = 0; i < totalDrones; i++) {
+    const orbitR = 95 + (i % 3) * 26;
+    const a = pulseAngle * (0.6 + (i % 3) * 0.2) + (i * Math.PI * 2) / totalDrones;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * orbitR, cy + Math.sin(a) * orbitR, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fill();
+  }
+
+  // Outer glow ring
+  const baseRadius = 64 * coreScale;
+  const grad = ctx.createRadialGradient(cx, cy, baseRadius * 0.2, cx, cy, baseRadius * 1.6);
+  const primary = state.boostRemaining > 0 ? "250, 204, 21" : "0, 245, 212";
+  grad.addColorStop(0, `rgba(${primary}, 0.9)`);
+  grad.addColorStop(0.55, `rgba(${primary}, 0.25)`);
+  grad.addColorStop(1, `rgba(${primary}, 0)`);
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, baseRadius * 1.6, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Core sphere
+  ctx.beginPath();
+  ctx.arc(cx, cy, baseRadius, 0, Math.PI * 2);
+  ctx.fillStyle = state.boostRemaining > 0 ? "#fef08a" : "#ccfbf1";
+  ctx.fill();
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life -= dt * 1.8;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  }
+
+  // Floating numbers
+  ctx.font = "bold 18px sans-serif";
+  ctx.textAlign = "center";
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y -= dt * 55;
+    ft.life -= dt * 1.2;
+    if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
+    ctx.globalAlpha = ft.life;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * 4. UI & GAME LOOP
+ */
+function buildShopUI() {
+  const container = document.getElementById("upgrades-list");
+  container.innerHTML = "";
+  for (const upg of UPGRADE_DEFS) {
+    const card = document.createElement("div");
+    card.className = "upgrade-card";
+    card.id = `card-${upg.id}`;
+    card.innerHTML = `
+      <div class="upg-info">
+        <h3>${upg.name}</h3>
+        <p>${upg.desc}</p>
+      </div>
+      <div class="upg-right">
+        <div class="upg-cost" id="cost-${upg.id}">0</div>
+        <div class="upg-lvl" id="lvl-${upg.id}">Lvl 0</div>
+      </div>
+    `;
+    card.addEventListener("click", () => {
+      const cost = getUpgradeCost(upg);
+      if (state.energy >= cost) {
+        state.energy -= cost;
+        state.levels[upg.id]++;
+        saveGame();
+        updateUI();
+      }
+    });
+    container.appendChild(card);
+  }
+}
+
+function updateUI() {
+  document.getElementById("energy-display").textContent = formatNum(state.energy);
+  document.getElementById("eps-display").textContent = `${formatNum(getEnergyPerSec())} / sec`;
+  document.getElementById("shards-display").textContent =
+    `Shards: ${state.shards} (+${state.shards * 10}%)`;
+
+  const badge = document.getElementById("boost-badge");
+  const adBtn = document.getElementById("reward-ad-btn");
+  if (state.boostRemaining > 0) {
+    badge.style.display = "inline-block";
+    document.getElementById("boost-timer").textContent = Math.ceil(state.boostRemaining);
+    adBtn.disabled = true;
+  } else {
+    badge.style.display = "none";
+    adBtn.disabled = false;
+  }
+
+  for (const upg of UPGRADE_DEFS) {
+    const cost = getUpgradeCost(upg);
+    const card = document.getElementById(`card-${upg.id}`);
+    document.getElementById(`cost-${upg.id}`).textContent = formatNum(cost);
+    document.getElementById(`lvl-${upg.id}`).textContent = `Lvl ${state.levels[upg.id]}`;
+    card.classList.toggle("locked", state.energy < cost);
+  }
+
+  // Prestige calculation
+  const potentialShards = Math.floor(Math.sqrt(state.totalEarned / 100000));
+  const prestigeBtn = document.getElementById("prestige-btn");
+  document.getElementById("prestige-gain").textContent =
+    `Reset now for +${potentialShards} Dark Shards (+${potentialShards * 10}% perm boost)`;
+  prestigeBtn.disabled = potentialShards < 1;
+}
+
+document.getElementById("reward-ad-btn").addEventListener("click", () => {
+  PortalSDK.showRewardedAd(() => {
+    state.boostRemaining = 60;
+    saveGame();
+    updateUI();
+  });
+});
+
+document.getElementById("prestige-btn").addEventListener("click", () => {
+  const gain = Math.floor(Math.sqrt(state.totalEarned / 100000));
+  if (gain < 1) return;
+  state.shards += gain;
+  state.energy = 0;
+  state.totalEarned = 0;
+  state.levels = { click: 0, drone: 0, reactor: 0, array: 0, singularity: 0 };
+  saveGame();
+  updateUI();
+});
+
+let lastTime = performance.now();
+let saveAccum = 0;
+let uiAccum = 0;
+let gamePaused = document.hidden;
+
+function loop(now) {
+  const dt = gamePaused ? 0 : Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
+  lastTime = now;
+
+  if (state.boostRemaining > 0) {
+    state.boostRemaining = Math.max(0, state.boostRemaining - dt);
+  }
+
+  const passive = getEnergyPerSec() * dt;
+  state.energy += passive;
+  state.totalEarned += passive;
+
+  saveAccum += dt;
+  if (saveAccum >= 10) {
+    saveGame();
+    saveAccum = 0;
+  }
+
+  uiAccum += dt;
+  if (uiAccum >= 0.12) {
+    updateUI();
+    uiAccum = 0;
+  }
+
+  renderCanvas(dt);
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener("visibilitychange", () => {
+  gamePaused = document.hidden;
+  lastTime = performance.now();
+  if (gamePaused) saveGame();
+});
+
+window.addEventListener("pagehide", saveGame);
+window.addEventListener("beforeunload", saveGame);
+
+// Boot
+const offlineReward = loadGame();
+resizeCanvas();
+buildShopUI();
+updateUI();
+if (offlineReward > 1) {
+  console.info(`Welcome back! Offline production: ${formatNum(offlineReward)} Energy`);
+}
+PortalSDK.init();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
